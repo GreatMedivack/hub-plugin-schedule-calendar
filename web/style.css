@@ -1,0 +1,66 @@
+/* «Календарь»: только токены хаба, все классы с префиксом schcal- */
+.schcal-btn { display: inline-flex; align-items: center; justify-content: center; position: relative; width: 36px; height: 36px; flex: none; padding: 0; border: 0; border-radius: var(--radius); background: transparent; color: var(--muted-foreground); cursor: pointer; }
+.schcal-btn:hover, .schcal-btn.schcal-on { background: var(--muted); color: var(--foreground); }
+.schcal-btn svg { width: 20px; height: 20px; }
+.schcal-badge { position: absolute; top: 1px; right: 0; min-width: 15px; padding: 0 3px; border-radius: var(--radius-pill); background: var(--primary); color: var(--primary-foreground); font-size: 10px; line-height: 15px; text-align: center; }
+.schcal-badge[hidden] { display: none; }
+.schcal-view { color: var(--foreground); max-width: 1100px; }
+.schcal-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
+.schcal-nav { border: 1px solid var(--border); background: transparent; color: var(--foreground); border-radius: var(--radius); min-height: 32px; min-width: 32px; padding: 0 var(--space-2); font: inherit; cursor: pointer; }
+.schcal-month { font-weight: 600; min-width: 9.5em; text-align: center; }
+.schcal-cols { display: grid; grid-template-columns: minmax(280px, 390px) minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+.schcal-left, .schcal-right { min-width: 0; }
+.schcal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.schcal-wd { text-align: center; font-size: .8em; color: var(--muted-foreground); padding: 2px 0; }
+.schcal-day { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; height: 48px; padding: 0; border: 1px solid transparent; border-radius: var(--radius); background: transparent; color: var(--foreground); font: inherit; cursor: pointer; }
+.schcal-day:hover { border-color: var(--border); }
+.schcal-day.schcal-has { background: var(--muted); }
+.schcal-day.schcal-past, .schcal-day.schcal-other { color: var(--muted-foreground); opacity: .6; }
+.schcal-day.schcal-today { border-color: var(--primary); }
+.schcal-day.schcal-sel { background: var(--primary); color: var(--primary-foreground); opacity: 1; }
+.schcal-n { font-size: .72em; line-height: 1; min-height: 1em; font-weight: 650; color: var(--primary); }
+.schcal-sel .schcal-n { color: var(--primary-foreground); }
+.schcal-legend { margin-top: var(--space-3); font-size: .85em; color: var(--muted-foreground); line-height: 1.5; }
+.schcal-toggle { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); font-size: .9em; }
+.schcal-group { margin: var(--space-3) 0 var(--space-2); font-size: .88em; font-weight: 650; }
+.schcal-line { display: flex; gap: var(--space-3); padding: 3px 0; font-size: .88em; }
+.schcal-linetext { min-width: 0; overflow-wrap: anywhere; }
+.schcal-overdue:not(:empty) { border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 0 var(--space-3) var(--space-2); margin-bottom: var(--space-3); }
+.schcal-overdue .schcal-link { display: block; }
+.schcal-dayhead { margin: 0 0 var(--space-2); font-weight: 650; }
+.schcal-empty { color: var(--muted-foreground); line-height: 1.5; }
+.schcal-past-today > summary { cursor: pointer; min-height: 32px; }
+.schcal-past-today[hidden] { display: none; }
+.schcal-card {border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--card); padding: var(--space-3); margin-bottom: var(--space-2); }
+.schcal-done { color: var(--muted-foreground); background: transparent; }
+.schcal-row { display: flex; gap: var(--space-3); align-items: baseline; }
+.schcal-time { font-variant-numeric: tabular-nums; font-weight: 650; flex: none; }
+.schcal-label { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.schcal-meta { margin-top: 4px; font-size: .88em; color: var(--muted-foreground); overflow-wrap: anywhere; line-height: 1.45; }
+.schcal-warn { color: var(--foreground); font-weight: 600; }
+.schcal-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+.schcal-actions:empty { display: none; }
+.schcal-act { border: 1px solid var(--border); background: transparent; color: var(--foreground); border-radius: var(--radius); min-height: 36px; padding: 0 var(--space-3); font: inherit; cursor: pointer; }
+.schcal-act.schcal-chosen { border-color: var(--primary); background: var(--front-soft); }
+.schcal-link { border: 0; background: none; padding: 0; color: var(--primary); font: inherit; text-align: left; text-decoration: underline; cursor: pointer; overflow-wrap: anywhere; min-height: 28px; }
+.schcal-prompt, .schcal-service { margin-top: var(--space-2); font-size: .85em; color: var(--muted-foreground); }
+.schcal-prompt summary, .schcal-service summary { cursor: pointer; }
+.schcal-prompt[hidden] { display: none; }
+.schcal-pre { margin: var(--space-2) 0 0; max-height: 18em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: 1.45; }
+.schcal-field { margin-top: var(--space-2); }
+/* a line of our own says whom: the field's hint is hidden on a phone and by some themes */
+.schcal-who { margin-top: var(--space-1); font-size: .85em; color: var(--muted-foreground); overflow-wrap: anywhere; }
+/* the «write lamp» plugin, when present, stands inside the field: the text keeps clear of it */
+.schcal-field textarea { padding-right: var(--wlamp-pad, 0px); }
+.schcal-limit {margin-top: var(--space-1); font-size: .82em; color: var(--muted-foreground); }
+.schcal-sent { margin-top: var(--space-2); font-size: .88em; color: var(--success); line-height: 1.5; }
+@media (max-width: 760px) {
+  .schcal-cols { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+  .schcal-day { height: 44px; }
+  .schcal-nav { min-height: 44px; min-width: 44px; }
+  .schcal-month { margin: 0 auto; }
+  .schcal-act { min-height: 44px; flex: 1 1 auto; }
+  /* on a narrow field the lamp would squeeze the text into a column: the text goes under it instead. A margin, not a
+     padding: the lamp sets --wlamp-pad after the field has measured its height, and a padding would cut off the last line */
+  .schcal-field textarea { padding-right: 0; margin-top: min(var(--wlamp-pad, 0px), 28px); }
+}
