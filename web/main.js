@@ -1,6 +1,7 @@
-// «Календарь»: the scheduler's dated events by day. Reads the snapshot, sends the owner's own messages; changes nothing.
+// «Календарь» / «Calendar»: the scheduler's dated events by day. Reads the snapshot, sends the owner's own messages; changes nothing.
 // Job texts are somebody else's text: textContent only.
 import * as M from "./model.js";
+import { strings } from "./i18n.js";
 
 const VIEW = "calendar";
 const STORE = "schcal.v1";
@@ -8,11 +9,10 @@ const DAY_KEPT = 12 * 3600;   // after that the calendar opens on today again
 const SENT_OK = ["accepted", "queued", "kept"];
 const ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">'
   + '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01"/></svg>';
-const WEEK = ["пн", "вт", "ср", "чт", "пт", "сб", "вс"];
-const FREQ = { often: "Несколько раз в день", daily: "Раз в день", rare: "Реже раза в день" };
-const BUTTON = { run: "Запустить сейчас", move: "Перенести", ask: "Написать хабу" };
-
 export default function register(hub) {
+  const T = strings(hub.lang, hub.locale);
+  // the time as the page writes it (12 or 24 hours), in the owner's zone, not the browser's
+  const clock = (ts, tz) => hub.clock?.(ts, { timeZone: tz }) || M.hhmm(ts, tz);
   const el = (tag, cls, text) => hub.el(tag, cls, text);
   const button = (cls, text, onClick) => {
     const b = el("button", cls, text);
@@ -64,7 +64,7 @@ export default function register(hub) {
     const tz = M.safeZone((snap.settings || []).find?.((s) => s.key === "timezone")?.value);
     const at = `${Math.floor(now / 20)}|${captionsGot}|${ended.of}`;
     if (modelFor !== snap || modelAt !== at) {
-      model = { ...M.build(jobs(snap), { now, tz, captions }), now, tz, today: M.dayKey(now, tz), sessions: snap.sessions || [] };
+      model = { ...M.build(jobs(snap), { now, tz, captions, time: clock }), now, tz, today: M.dayKey(now, tz), sessions: snap.sessions || [] };
       modelFor = snap; modelAt = at;
     }
     return model;
@@ -89,7 +89,7 @@ export default function register(hub) {
         });
         btn.innerHTML = ICON;
         btn.append(el("span", "schcal-badge"));
-        btn.title = "Календарь событий расписания";
+        btn.title = T.buttonTitle;
         btn.setAttribute("aria-label", btn.title);
       }
       if (btn.parentNode !== root) root.append(btn);
@@ -108,7 +108,7 @@ export default function register(hub) {
 
   function addView() {
     hub.addView({
-      id: VIEW, title: "Календарь", subtitle: "что ждём по расписанию", icon: "web/icon.svg", badge,
+      id: VIEW, title: T.title, subtitle: T.subtitle, icon: "web/icon.svg", badge,
       render: (root, snap) => { rootNow = root; draw(snap); },
       open: (root, params, ctx) => { leave = ctx.close; },
     });
@@ -132,9 +132,9 @@ export default function register(hub) {
       changed();
     };
     const prev = button("schcal-nav", "‹", step(-1)), next = button("schcal-nav", "›", step(1));
-    prev.setAttribute("aria-label", "Предыдущий месяц");
-    next.setAttribute("aria-label", "Следующий месяц");
-    head.append(prev, month, next, button("schcal-nav", "Сегодня", () => { delete ui.month; delete ui.day; changed(); }));
+    prev.setAttribute("aria-label", T.prevMonth);
+    next.setAttribute("aria-label", T.nextMonth);
+    head.append(prev, month, next, button("schcal-nav", T.today, () => { delete ui.month; delete ui.day; changed(); }));
     const cols = el("div", "schcal-cols"), left = el("div", "schcal-left"), right = el("div", "schcal-right");
     const grid = el("div", "schcal-grid"), legend = el("div", "schcal-legend");
     const toggle = el("label", "schcal-toggle"), box = el("input"), toggleText = el("span");
@@ -153,10 +153,8 @@ export default function register(hub) {
     return { view, month, grid, legend, box, toggleText, repeating, overdue, dayhead, list, done, doneTitle, doneList, rare };
   }
 
-  const dateText = (day, opts) => new Intl.DateTimeFormat("ru-RU", { timeZone: "UTC", ...opts }).format(new Date(`${day}T00:00:00Z`));
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-  const eventsWord = (n) => `${n} ${M.plural(n, "событие", "события", "событий")}`;
-  const toSchedule = () => button("schcal-link", "Открыть «Расписание»", () => { location.hash = "#/schedule"; });
+  const toSchedule = () => button("schcal-link", T.openSchedule, () => { location.hash = "#/schedule"; });
 
   function draw(snap) {
     const m = read(snap);
@@ -183,14 +181,14 @@ export default function register(hub) {
 
   function drawMonth(m, month, day) {
     const [y, mo] = month.split("-").map(Number);
-    shell.month.textContent = cap(dateText(`${month}-01`, { month: "long" })) + " " + y;
+    shell.month.textContent = cap(T.date(`${month}-01`, { month: "long" })) + " " + y;
     const counts = new Map();
     for (const e of m.events) counts.set(e.day, (counts.get(e.day) || 0) + 1);
     const rare = new Set();
     if (ui.repeating) for (const r of m.repeating) if (r.freq === "rare") for (const t of r.upcoming) rare.add(M.dayKey(t, m.tz));
     // the same buttons stay: a redraw must not take the focus away
     const days = M.monthGrid(y, mo);
-    if (!shell.grid.childElementCount) shell.grid.append(...WEEK.map((d) => el("span", "schcal-wd", d)));
+    if (!shell.grid.childElementCount) shell.grid.append(...T.week.map((d) => el("span", "schcal-wd", d)));
     const have = [...shell.grid.querySelectorAll(".schcal-day")];
     while (have.length > days.length) have.pop().remove();
     while (have.length < days.length) {
@@ -207,32 +205,31 @@ export default function register(hub) {
       const other = d.slice(0, 7) !== month;
       b.className = ["schcal-day", n && "schcal-has", d < m.today && "schcal-past", other && !n && "schcal-other",
         d === m.today && "schcal-today", d === day && "schcal-sel"].filter(Boolean).join(" ");
-      b.setAttribute("aria-label", `${dateText(d, { day: "numeric", month: "long" })}${n ? `, ${eventsWord(n)}` : ""}`);
+      b.setAttribute("aria-label", `${T.date(d, { day: "numeric", month: "long" })}${n ? `, ${T.events(n)}` : ""}`);
       b.setAttribute("aria-pressed", String(d === day));
     });
     const last = days.at(-1);
     const later = m.events.filter((e) => e.day > last && e.state !== "fired" && e.state !== "removed").length;
-    shell.legend.textContent = "Число под днём — сколько разовых событий." + (later ? ` Дальше этого месяца: ${later}.` : "")
-      + (m.tz !== M.safeZone() ? ` Время — по поясу ${m.tz}.` : "");
+    shell.legend.textContent = T.legend + (later ? T.later(later) : "") + (m.tz !== M.safeZone() ? T.zone(m.tz) : "");
   }
 
   function drawRepeating(m) {
     shell.box.checked = !!ui.repeating;
-    shell.toggleText.textContent = `Показать повторяющиеся проверки (${m.repeating.length})`;
+    shell.toggleText.textContent = T.showRepeating(m.repeating.length);
     shell.repeating.replaceChildren();
     if (!ui.repeating) return;
-    for (const [freq, title] of Object.entries(FREQ)) {
+    for (const [freq, title] of Object.entries(T.freq)) {
       const some = m.repeating.filter((r) => r.freq === freq).sort((a, b) => (a.next || 9e12) - (b.next || 9e12));
       if (!some.length) continue;
       shell.repeating.append(el("p", "schcal-group", `${title} — ${some.length}`));
-      for (const r of some) shell.repeating.append(line(r, r.state === "paused" ? "на паузе" : r.next ? soonText(m, r.next) : "", r));
+      for (const r of some) shell.repeating.append(line(r, r.state === "paused" ? T.onPause : r.next ? soonText(m, r.next) : "", r));
     }
     shell.repeating.append(toSchedule());
   }
 
   const soonText = (m, ts) => {
     const d = M.dayKey(ts, m.tz);
-    return d === m.today ? M.hhmm(ts, m.tz) : `${d.slice(8, 10)}.${d.slice(5, 7)}`;
+    return d === m.today ? clock(ts, m.tz) : T.shortDate(d);
   };
   const line = (e, when) => {
     const row = el("div", "schcal-line");
@@ -242,24 +239,24 @@ export default function register(hub) {
 
   function drawDay(m, day) {
     const late = m.events.filter((e) => e.state === "overdue" && e.day !== day);
-    shell.overdue.replaceChildren(...(late.length ? [el("p", "schcal-group", `Ждут срабатывания — ${late.length}`),
-      ...late.map((e) => button("schcal-link", `${e.day.slice(8, 10)}.${e.day.slice(5, 7)} ${e.time} · ${e.label}`, () => select(e.day)))] : []));
+    shell.overdue.replaceChildren(...(late.length ? [el("p", "schcal-group", T.waitingGroup(late.length)),
+      ...late.map((e) => button("schcal-link", `${T.shortDate(e.day)} ${e.time} · ${e.label}`, () => select(e.day)))] : []));
     const some = m.events.filter((e) => e.day === day);
-    shell.dayhead.textContent = cap(dateText(day, { weekday: "long", day: "numeric", month: "long" }))
-      + (day === m.today ? " — сегодня" : "") + (some.length ? `${day === m.today ? ", " : " — "}${eventsWord(some.length)}` : "");
+    shell.dayhead.textContent = cap(T.date(day, { weekday: "long", day: "numeric", month: "long" }))
+      + (day === m.today ? T.isToday : "") + (some.length ? `${day === m.today ? ", " : " — "}${T.events(some.length)}` : "");
     const { shown, done } = M.splitDay(some, day, m.today);
     const wanted = shown.map((e) => card(m, e));
     if (!some.length) wanted.push(empty(m, day));
-    else if (!shown.length) wanted.push(el("p", "schcal-empty", "Сегодня больше ничего не ждём."));
+    else if (!shown.length) wanted.push(el("p", "schcal-empty", T.nothingMore));
     place(shell.list, wanted);
     place(shell.doneList, done.map((e) => card(m, e)));
     shell.done.hidden = !done.length;
-    shell.doneTitle.textContent = `Сработали и сняты сегодня — ${done.length}`;
+    shell.doneTitle.textContent = T.doneGroup(done.length);
     if (shell.done.open !== !!ui.doneOpen) shell.done.open = !!ui.doneOpen;
     const rare = ui.repeating ? m.repeating.filter((r) => r.freq === "rare").flatMap((r) =>
       r.upcoming.filter((t) => M.dayKey(t, m.tz) === day).map((t) => [t, r])) : [];
-    shell.rare.replaceChildren(...(rare.length ? [el("p", "schcal-group", "Повторяющиеся в этот день"),
-      ...rare.sort((a, b) => a[0] - b[0]).map(([t, r]) => line(r, M.hhmm(t, m.tz)))] : []));
+    shell.rare.replaceChildren(...(rare.length ? [el("p", "schcal-group", T.repeatingDay),
+      ...rare.sort((a, b) => a[0] - b[0]).map(([t, r]) => line(r, clock(t, m.tz)))] : []));
   }
 
   // what already stands in place is not moved: a moved field loses the cursor
@@ -275,10 +272,10 @@ export default function register(hub) {
 
   function empty(m, day) {
     const month = day.slice(0, 7);
-    const box = el("p", "schcal-empty", "На этот день событий нет.");
-    if (!m.events.some((e) => e.day.slice(0, 7) === month)) box.textContent = "В этом месяце событий нет.";
+    const box = el("p", "schcal-empty", T.noDay);
+    if (!m.events.some((e) => e.day.slice(0, 7) === month)) box.textContent = T.noMonth;
     const next = m.events.find((e) => e.day > day && e.state !== "fired" && e.state !== "removed");
-    if (next) box.append(" ", button("schcal-link", `Ближайшее — ${dateText(next.day, { day: "numeric", month: "long" })}: ${next.label}`, () => select(next.day)));
+    if (next) box.append(" ", button("schcal-link", T.nearest(T.date(next.day, { day: "numeric", month: "long" }), next.label), () => select(next.day)));
     return box;
   }
 
@@ -288,7 +285,7 @@ export default function register(hub) {
     if (!c) {
       const node = el("div", "schcal-card"), info = el("div"), acts = el("div", "schcal-actions");
       const more = el("details", "schcal-prompt"), pre = el("pre", "schcal-pre");
-      more.append(el("summary", "", "Текст задания"), pre);
+      more.append(el("summary", "", T.jobText), pre);
       const after = el("div", "schcal-after");
       node.append(info, acts, more, after);
       cards.set(e.key, c = { node, info, acts, more, pre, after, fields: {} });
@@ -299,14 +296,14 @@ export default function register(hub) {
     row.append(el("span", "schcal-time", e.time), el("span", "schcal-label", e.label));
     const meta = el("div", "schcal-meta");
     const note = (text, cls) => meta.append(el("div", cls, text));
-    note(e.session || "задание-команда без агента");
-    if (e.why) note(`Почему эта дата: ${e.why}`);
-    if (e.state === "fired") note("сработало");
-    if (e.state === "removed") note("снято");
-    if (e.state === "series") note(`серия до ${e.until}`);
-    if (e.state === "paused") note(`на паузе${e.pausedWhy ? `: ${e.pausedWhy}` : ""}`, "schcal-warn");
-    if (e.state === "overdue") note("срок прошёл, а не сработало", "schcal-warn");
-    if (e.state === "waiting" && !M.actions(e, m.now).includes("run") && e.session) note(e.ts > m.now ? `сработает сам в ${e.time}` : "срок подошёл, сработает сам");
+    note(e.session || T.noAgent);
+    if (e.why) note(T.why(e.why));
+    if (e.state === "fired") note(T.fired);
+    if (e.state === "removed") note(T.removed);
+    if (e.state === "series") note(T.seriesUntil(e.until));
+    if (e.state === "paused") note(T.pausedMeta(e.pausedWhy), "schcal-warn");
+    if (e.state === "overdue") note(T.overdue, "schcal-warn");
+    if (e.state === "waiting" && !M.actions(e, m.now).includes("run") && e.session) note(e.ts > m.now ? T.firesAt(e.time) : T.dueNow);
     c.info.replaceChildren(row, meta);
     const text = e.prompt || e.command;
     if (c.pre.textContent !== text) c.pre.textContent = text;
@@ -316,7 +313,7 @@ export default function register(hub) {
     const open = can.includes(ui.open[e.key]) ? ui.open[e.key] : "";
     const sent = ui.sent[e.key]?.ts === e.ts ? ui.sent[e.key] : null;
     const buttons = can.map((kind) => {
-      const b = button("schcal-act", BUTTON[kind], () => act(m, e, kind));
+      const b = button("schcal-act", T.button[kind], () => act(m, e, kind));
       b.classList.toggle("schcal-chosen", open === kind);
       return b;
     });
@@ -340,14 +337,12 @@ export default function register(hub) {
   }
 
   function sentNote(e, sent) {
-    const box = el("div", "schcal-sent", `${sent.gone ? `Отправлено в ${sent.at}. Сессии ${sent.to} нет в списке: получит поднявший её или хаб.` : `Отправлено агенту ${sent.to} в ${sent.at}.`} Дата в календаре сменится, когда агент изменит задание. `);
-    box.append(button("schcal-link", "Написать ещё раз", () => { delete ui.sent[e.key]; changed(); }));
+    const box = el("div", "schcal-sent", (sent.gone ? T.sentGone : T.sent)(sent.to, sent.at) + T.sentTail);
+    box.append(button("schcal-link", T.writeAgain, () => { delete ui.sent[e.key]; changed(); }));
     return box;
   }
 
-  const whoText = (r) => (r.orphan ? "У задания нет агента: уйдёт хабу от вашего имени"
-    : r.gone ? `Сессии ${r.to} нет в списке: получит поднявший её или хаб`
-      : `Уйдёт агенту ${r.to} от вашего имени${r.via ? ` — он ведёт исполнителя ${r.via}` : ""}${r.wake ? ", хаб его разбудит" : ""}`);
+  const whoText = (r) => (r.orphan ? T.whoOrphan : r.gone ? T.whoGone(r.to) : T.whoSend(r.to, r.via, r.wake));
 
   function field(m, c, e, kind) {
     const r = M.recipient(e.job, m.sessions);
@@ -359,32 +354,32 @@ export default function register(hub) {
       f.box = el("div", "schcal-field");
       const more = el("details", "schcal-service");
       f.service = el("p", "schcal-pre");
-      more.append(el("summary", "", "Что ещё уйдёт агенту"), f.service);
+      more.append(el("summary", "", T.extra), f.service);
       f.whoLine = el("div", "schcal-who", f.who);
-      f.box.append(f.input.node, f.whoLine, ...(kind === "move" ? [el("div", "schcal-limit", "Дальше чем на 30 дней планировщик не ставит: агент поставит промежуточное напоминание.")] : []), more);
+      f.box.append(f.input.node, f.whoLine, ...(kind === "move" ? [el("div", "schcal-limit", T.limit)] : []), more);
       f.input.node.addEventListener("input", () => { ui.drafts[key] = f.input.draft().text; save(); });
-      f.input.set({ text: ui.drafts[key] || M.visibleText(kind, e) });
+      f.input.set({ text: ui.drafts[key] || M.visibleText(kind, e, T) });
       c.fields[kind] = f;
     }
     f.e = e;
     f.r = r;
     const who = whoText(r);
     if (f.to !== r.to || f.who !== who) { f.to = r.to; f.who = who; f.whoLine.textContent = who; f.input.set({ to: r.to }); }
-    const service = M.serviceText(kind, e);
+    const service = M.serviceText(kind, e, T);
     if (f.service.textContent !== service) f.service.textContent = service;
     return f.box;
   }
 
   async function send(f, kind, body) {
     const { e, r, key } = f;
-    if (kind === "move" && M.noTerm(body.text, e)) return { error: "Впишите новый срок после «Новый срок:»." };
-    if (kind === "ask" && body.text.trim() === M.visibleText("ask", e).trim()) return { error: "Допишите, что сделать." };
-    const receipt = await hub.send({ ...body, session: r.to, text: `${body.text}\n\n${M.serviceText(kind, e)}`,
+    if (kind === "move" && M.noTerm(body.text, e, T)) return { error: T.errDate };
+    if (kind === "ask" && body.text.trim() === M.visibleText("ask", e, T).trim()) return { error: T.errWhat };
+    const receipt = await hub.send({ ...body, session: r.to, text: `${body.text}\n\n${M.serviceText(kind, e, T)}`,
       action: true, ...(r.wake ? { wake: true } : {}) });
     if (SENT_OK.includes(receipt.receipt)) {
       delete ui.drafts[key];
       delete ui.open[e.key];
-      ui.sent[e.key] = { ts: e.ts, to: r.to, gone: r.gone, at:M.hhmm(Date.now() / 1000, model.tz) };
+      ui.sent[e.key] = { ts: e.ts, to: r.to, gone: r.gone, at: clock(Date.now() / 1000, model.tz) };
       delete cards.get(e.key)?.fields[kind];
       setTimeout(changed);
     } else {

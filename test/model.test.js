@@ -96,9 +96,9 @@ test("what the owner sees is short, the service part carries the commands", () =
   assert.equal(M.visibleText("run", e), "Выполни сейчас: Check the build. (стояло на 30.12 07:20)");
   assert.equal(M.visibleText("move", e), "Перенеси: Check the build. (сейчас 30.12 07:20). Новый срок: ");
   const run = M.serviceText("run", e), move = M.serviceText("move", e);
-  for (const part of ["`j1`", "hub schedule list --all --full --session web", "hub schedule rm j1", "второй раз не делай", "не «да» на прод", "предварительная проверка"])
+  for (const part of ["`j1`", `\n${M.readCommand("j1")}\n`, "hub schedule rm j1", "второй раз не делай", "не «да» на прод", "предварительная проверка"])
     assert.ok(run.includes(part), part);
-  for (const part of ["hub schedule list --full --session web", "--session web", "--check-timeout", "только --at", "30 дней", "не «да» на прод"])
+  for (const part of [M.readCommand("j1"), "--session web", "--check-timeout", "только --at", "30 дней", "не «да» на прод"])
     assert.ok(move.includes(part), part);
   assert.ok(!move.includes("hub schedule rm"));
 });

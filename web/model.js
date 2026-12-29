@@ -1,9 +1,13 @@
-// Snapshot jobs -> calendar events. Pure functions: no page, no network (test/model.test.js).
+// Snapshot jobs -> calendar events. Pure functions: no page, no network (test/model.test.js). Words come from i18n.js.
+import { strings } from "./i18n.js";
 
+export { plural } from "./i18n.js";
+
+const RUSSIAN = strings("ru", "ru");
 const PAST_DAYS = 7;     // the hub serves finished jobs, the calendar shows the last week of them
 const SOON = 120;        // about to fire by itself: no "run now"
 const LABEL_MAX = 90;
-const WHY = "Почему эта дата:";
+const WHY = ["Почему эта дата:", "Why this date:"];   // job texts are read in both, whatever the page speaks
 
 export function safeZone(tz) {
   try { if (tz) return new Intl.DateTimeFormat("en", { timeZone: tz }).resolvedOptions().timeZone; } catch { /* not a zone */ }
@@ -44,7 +48,8 @@ export function caption(job, captions) {
   const lines = String(job.prompt || "").split("\n").map((l) => l.trim()).filter(Boolean);
   if (lines[0]?.startsWith("📅")) {
     const label = lines[0].slice("📅".length).trim();
-    if (label) return { label, why: lines[1]?.startsWith(WHY) ? lines[1].slice(WHY.length).trim() : "" };
+    const why = WHY.find((w) => lines[1]?.startsWith(w));
+    if (label) return { label, why: why ? lines[1].slice(why.length).trim() : "" };
   }
   const own = captions?.[captionKey(job)];
   if (own?.label) return { label: own.label, why: own.why || "" };
@@ -62,7 +67,7 @@ function frequency(j) {
   return gap < 86400 - 3600 ? "often" : gap <= 86400 + 3600 ? "daily" : "rare";
 }
 
-export function build(jobs, { now, tz, captions }) {
+export function build(jobs, { now, tz, captions, time = hhmm }) {
   const byId = new Map();
   for (const j of jobs) {   // a live row wins over a finished one with the same id
     const old = byId.get(j.id);
@@ -73,7 +78,7 @@ export function build(jobs, { now, tz, captions }) {
     if (j.wait || j.wait_gist) continue;   // `hub wait` checks are not events
     const base = { id: j.id, key: captionKey(j), session: ownerOf(j), command: j.command || "", check: !!j.check,
       prompt: j.prompt || "", job: j, ...caption(j, captions) };
-    const add = (ts, state, more) => events.push({ ...base, ts, state, day: dayKey(ts, tz), time: hhmm(ts, tz), ...more });
+    const add = (ts, state, more) => events.push({ ...base, ts, state, day: dayKey(ts, tz), time: time(ts, tz), ...more });
     if (!live(j)) {
       const ts = j.last_run || j.since;
       if (j.kind === "at" && ts && now - ts < PAST_DAYS * 86400) add(ts, j.state === "done" ? "fired" : "removed");
@@ -81,7 +86,7 @@ export function build(jobs, { now, tz, captions }) {
     }
     const next = j.next || (j.kind === "at" ? fromWhen(j.when, now, tz) : j.upcoming?.[0]);
     if (j.kind !== "at") {
-      if (next && j.until && dayKey(j.until, tz) === dayKey(next, tz)) add(next, "series", { until: hhmm(j.until, tz) });
+      if (next && j.until && dayKey(j.until, tz) === dayKey(next, tz)) add(next, "series", { until: time(j.until, tz) });
       else repeating.push({ ...base, freq: frequency(j), next: next || null, upcoming: j.upcoming || [], state: j.state, when: j.when || "" });
       continue;
     }
@@ -116,33 +121,35 @@ export function actions(e, now) {
   return e.state === "waiting" && e.ts - now > SOON ? ["run", "move"] : ["move"];
 }
 
-const stamp = (e) => `${e.day.slice(8, 10)}.${e.day.slice(5, 7)} ${e.time}`;
+const stamp = (e, T) => `${T.shortDate(e.day)}${T.shortDate(e.day).includes(".") ? " " : ", "}${e.time}`;
 
-export function visibleText(kind, e) {
-  if (kind === "run") return `Выполни сейчас: ${e.label} (стояло на ${stamp(e)})`;
-  if (kind === "move") return `Перенеси: ${e.label} (сейчас ${stamp(e)}). Новый срок: `;
-  return `По команде расписания «${e.label}» (${stamp(e)}): `;
+export function visibleText(kind, e, T = RUSSIAN) {
+  return T.visible[kind](e.label, stamp(e, T));
+}
+
+const quoted = (s) => (/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(s) ? s : `'${String(s).replaceAll("'", "'\\''")}'`);
+
+// One job, whole and verbatim: the agent reads it instead of its whole list (`hub schedule` has no «show one»).
+// The core's state as JSON: no guessing where a job ends in the list; «None» is «no such job», a failed hub is an error.
+export function readCommand(id) {
+  return "hub status --json | python3 -X utf8 -c 'import json,sys; j=json.load(sys.stdin)[\"schedule\"].get(sys.argv[1]); "
+    + "print(j and \"\\n\".join(f\"--- {k}\\n{v}\" for k,v in j.items() if v is not None))' " + quoted(id);
 }
 
 // appended to the owner's words when sent; the card shows it in full before that
-export function serviceText(kind, e) {
-  const session = e.session ? ` --session ${e.session}` : "";
-  const head = `Служебное от календаря. Задание расписания \`${e.id}\`${e.session ? `, сессия \`${e.session}\`` : ""}, срок ${stamp(e)} по часам хаба.`;
-  const gate = "Это нажатие в календаре не «да» на прод, деньги или необратимое: где нужно моё «да», спроси, как обычно.";
-  if (kind === "run") return `${head} Сначала открой его: hub schedule list --all --full${session}. `
-    + "Уже сработало или снято — второй раз не делай. Нельзя выполнять сейчас — расписание не трогай и объясни почему. "
-    + `Можно — сними (hub schedule rm ${e.id}) и выполни; не довёл до конца — поставь обратно с теми же настройками. `
-    + "Придёт позже ⏰ по этому заданию — не повторяй. "
-    + (e.check ? "У задания есть предварительная проверка: сначала выполни её. " : "") + gate;
-  if (kind === "move") return `${head} Открой его (hub schedule list --full${session}) и поставь заново с тем же --id:${session ? `${session},` : ""} `
-    + `${e.command ? "команду (--command)" : "текст"} целиком и проверку (--check, --check-timeout), если есть, повтори без изменений, меняется только --at. `
-    + "Дальше 30 дней планировщик не ставит: тогда поставь промежуточное напоминание. " + gate;
-  return `${head} ${gate}`;
+export function serviceText(kind, e, T = RUSSIAN) {
+  const S = T.service;
+  const head = S.head(e.id, e.session, stamp(e, T));
+  const read = S.read(readCommand(e.id));
+  if (kind === "run") return `${head}\n${read} ${S.run(`hub schedule rm ${quoted(e.id)}`, e.session)} ${e.check ? `${S.check} ` : ""}${S.gate}`;
+  if (kind === "move") return `${head}\n${read} ${S.move(e.session, e.command)} ${S.gate}`;
+  return `${head} ${S.gate}`;
 }
 
-export function noTerm(text, e) {
+// the date field is still empty — in either language: the draft may have been typed before the language changed
+export function noTerm(text, e, T = RUSSIAN) {
   const t = String(text || "").trim();
-  return !t || /Новый срок:?$/i.test(t) || t === visibleText("move", e).trim();
+  return !t || /(Новый срок|New date):?$/i.test(t) || t === visibleText("move", e, T).trim();
 }
 
 // Today has both what is still coming and what is over: the latter goes apart. Other days are one list.
@@ -157,10 +164,4 @@ export function monthGrid(year, month) {
   const days = new Date(Date.UTC(year, month, 0)).getUTCDate();
   const cells = Math.ceil((lead + days) / 7) * 7;
   return Array.from({ length: cells }, (_, i) => new Date(Date.UTC(year, month - 1, 1 - lead + i)).toISOString().slice(0, 10));
-}
-
-export function plural(n, one, few, many) {
-  const d = n % 10, h = n % 100;
-  if (d === 1 && h !== 11) return one;
-  return d >= 2 && d <= 4 && (h < 12 || h > 14) ? few : many;
 }
